@@ -1,5 +1,6 @@
 // server.js
 require('dotenv').config();
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const bcrypt = require('bcrypt');
@@ -12,7 +13,7 @@ const usuariosRoutes = require('./src/routes/usuariosRoutes');
 const postsRoutes = require('./src/routes/postsRoutes');
 const comentariosRoutes = require('./src/routes/comentariosRoutes');
 const categoriasRoutes = require('./src/routes/categoriasRoutes');
-const notificacionesRoutes = require('./src/routes/notificacionesRoutes'); // <--- NUEVA IMPORTACIÓN
+const notificacionesRoutes = require('./src/routes/notificacionesRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -20,7 +21,7 @@ const PORT = process.env.PORT || 3000;
 // Middlewares globales
 app.use(cors());
 app.use(express.json());
-app.use(express.static('public'));
+app.use(express.static(path.join(__dirname, 'public')));
 
 // Ruta de salud
 app.get('/api/health', (req, res) => {
@@ -32,7 +33,7 @@ app.use('/api/usuarios', usuariosRoutes);
 app.use('/api/posts', postsRoutes);
 app.use('/api/comentarios', comentariosRoutes);
 app.use('/api/categorias', categoriasRoutes);
-app.use('/api/notificaciones', notificacionesRoutes); // <--- NUEVA RUTA MONTADA
+app.use('/api/notificaciones', notificacionesRoutes);
 
 // Ruta para procesar el login
 app.post('/api/login', async (req, res) => {
@@ -79,9 +80,13 @@ app.post('/api/login', async (req, res) => {
 // Middleware de manejo de errores
 app.use(errorHandler);
 
-// Arrancar el servidor
-testConnection().then(() => {
-  app.listen(PORT, () => {
-    console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
+// Arrancar el servidor en local; en Vercel se exporta la app
+if (require.main === module) {
+  testConnection().then(() => {
+    app.listen(PORT, () => {
+      console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
+    });
   });
-});
+}
+
+module.exports = app;
