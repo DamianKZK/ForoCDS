@@ -16,6 +16,7 @@
     STORAGE_TOKEN: 'token',
     STORAGE_ROL: 'rol',
     STORAGE_CARGO: 'cargo',
+    STORAGE_SAVED_EMAIL: 'foro_saved_email', 
     // Etiqueta que se muestra para cada rol de la tabla usuarios (los 'usuario' no llevan etiqueta).
     ROL_LABEL: { moderador: 'Comité', admin: 'Administración' },
     // Etiqueta que se muestra junto al nombre según el cargo.
@@ -59,6 +60,19 @@
       } catch (err) { /* ignorar */ }
     }
   };
+   //guardar email
+   function getSavedEmail() {
+    return store(CONFIG.STORAGE_SAVED_EMAIL) || '';
+  }
+
+  function saveEmail(value) {
+    try { 
+    var clean = String(value || '').trim();
+      if (clean) {
+      localStorage.setItem(CONFIG.STORAGE_SAVED_EMAIL, clean);
+      }
+    } catch (err) { /* ignorar */ }
+  }
 
   function requireSession() {
     if (!session.id) {
@@ -337,6 +351,8 @@
   window.Foro = {
     CONFIG: CONFIG,
     session: session,
+    getSavedEmail: getSavedEmail,
+    saveEmail: saveEmail,
     requireSession: requireSession,
     request: request,
     jsonOptions: jsonOptions,
