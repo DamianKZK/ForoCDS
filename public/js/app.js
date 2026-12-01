@@ -15,7 +15,21 @@
     var submit = document.getElementById('login-submit');
     var errorBox = document.getElementById('login-error');
     var okBox = document.getElementById('login-ok');
+      // Precarga el correo recordado (incluso tras cerrar sesión) y limpia la contraseña.
+    var savedEmail = Foro.getSavedEmail ? Foro.getSavedEmail() : '';
+    if (savedEmail && !email.value) {
+      email.value = savedEmail;
+    }
+    if (pass) pass.value = '';
 
+    window.addEventListener('pageshow', function () {
+      if (pass) pass.value = '';
+      var latestEmail = Foro.getSavedEmail ? Foro.getSavedEmail() : '';
+      if (latestEmail && !email.value) {
+        email.value = latestEmail;
+      }
+    });
+    
     email.addEventListener('input', function () {
       var v = email.value.trim();
       UI.setFieldError(email, v && !UI.isEmail(v) ? 'Escribe un correo válido, por ejemplo nombre@alumnos.udg.mx.' : '');
