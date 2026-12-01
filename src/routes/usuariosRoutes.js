@@ -10,6 +10,7 @@ router.post('/', usuariosController.crearUsuario);
 // Solo admin
 router.get('/', autenticar, soloAdmin, usuariosController.getUsuarios);
 router.put('/:id/rol', autenticar, soloAdmin, usuariosController.asignarRol);
+router.put('/:id/rechazar-solicitud', autenticar, soloAdmin, usuariosController.rechazarSolicitud);
 router.delete('/:id', autenticar, soloAdmin, usuariosController.eliminarUsuario);
 
 // Con sesión: el propio usuario o un admin (se valida en el controlador)

@@ -13,6 +13,10 @@
     var errorBox = document.getElementById('reg-error');
     var strength = document.getElementById('reg-strength');
     var strengthLabel = document.getElementById('reg-strength-label');
+    var cargoSel = document.getElementById('reg-cargo');
+    // En modo "Administrador" el registro es una SOLICITUD de cargo (comité o coordinador):
+    // la cuenta se crea como alumno hasta que un administrador la apruebe.
+    function esSolicitud() { return window.AuthMode && AuthMode.get() === 'admin'; }
 
     function validate(showErrors) {
       var okName = nombre.value.trim().length >= 2;
@@ -51,14 +55,20 @@
         email: email.value.trim(),
         password_hash: pass.value
       };
+      var cargoPedido = esSolicitud() ? cargoSel.value : null;
+      if (cargoPedido) body.cargo_solicitado = cargoPedido;
 
       Foro.request('/api/usuarios', Foro.jsonOptions('POST', body))
         .then(function () {
           var loginEmail = document.getElementById('login-email');
           var ok = document.getElementById('login-ok');
           loginEmail.value = body.email;
-          ok.textContent = 'Cuenta creada. Inicia sesión para entrar al foro.';
           form.reset();
+          // Tras una solicitud, se vuelve a "Usuario" para que pueda entrar como alumno mientras la aprueban.
+          if (cargoPedido && window.AuthMode) AuthMode.set('usuario');
+          ok.textContent = cargoPedido
+            ? 'Solicitud enviada. Un administrador revisará tu acceso de ' + (cargoPedido === 'comite' ? 'comité' : 'coordinador') + '; mientras tanto entra como usuario.'
+            : 'Cuenta creada. Inicia sesión para entrar al foro.';
           validate(false);
           window.AuthTabs.select('login');
           document.getElementById('login-password').focus();
@@ -67,7 +77,7 @@
           errorBox.textContent = err.message || 'No pudimos crear tu cuenta. Inténtalo de nuevo.';
         })
         .then(function () {
-          submit.textContent = 'Crear cuenta';
+          submit.textContent = window.AuthMode ? AuthMode.submitText('registro') : 'Crear cuenta';
           validate(false);
         });
     });

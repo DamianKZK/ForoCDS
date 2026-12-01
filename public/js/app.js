@@ -5,7 +5,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     // Si ya hay una sesión guardada, entra directo al foro.
     if (Foro.session.id) {
-      window.location.replace('foro.html');
+      window.location.replace(Foro.session.isAdmin ? 'admin.html' : 'foro.html');
       return;
     }
 
@@ -65,7 +65,8 @@
             rol: data.rol,
             cargo: data.cargo
           });
-          window.location.href = 'foro.html';
+          // Acceso diferenciado: administradores (comité/coordinadores) a su panel, alumnos al foro.
+          window.location.href = data.rol === 'admin' ? 'admin.html' : 'foro.html';
         })
         .catch(function (err) {
           errorBox.textContent = err.status === 401 || err.status === 400 || err.status === 404

@@ -62,8 +62,7 @@
 
   /* ---------- Render ---------- */
   function categoryPill(name) {
-    var s = Foro.slug(name);
-    return el('span', { class: 'pill' + (s === 'dudas' || s === 'tramites' ? ' pill--' + s : ''), text: name });
+    return el('span', { class: 'pill pill--cat ' + Foro.catClass(name), text: name });
   }
 
   // Etiqueta verde con el cargo (Comité / Coordinador) junto al nombre.
@@ -95,6 +94,29 @@
           });
       });
       buttons.push(fav);
+
+      // RF4: agregar la consulta (ya respondida) al listado de preguntas frecuentes.
+      var tieneOficial = current.comments.some(function (c) { return c.oficial; });
+      var faq = el('button', {
+        class: 'btn btn--primary',
+        type: 'button',
+        text: p.enFaq ? 'Quitar de preguntas frecuentes' : 'Agregar a preguntas frecuentes'
+      });
+      if (!p.enFaq && !tieneOficial) {
+        faq.disabled = true;
+        faq.title = 'Primero responde esta consulta como coordinador o comité.';
+      }
+      faq.addEventListener('click', function () {
+        faq.disabled = true;
+        var accion = p.enFaq ? 'quitar-faq' : 'faq';
+        Foro.request('/api/posts/' + encodeURIComponent(p.id) + '/' + accion, { method: 'PUT' })
+          .then(load)
+          .catch(function (err) {
+            faq.disabled = false;
+            window.alert(err.message || 'No pudimos actualizar preguntas frecuentes.');
+          });
+      });
+      buttons.push(faq);
     }
 
     var del = el('button', { class: 'link-danger', type: 'button', text: 'Eliminar post' });
@@ -129,6 +151,7 @@
       el('div', { class: 'article__top' },
         categoryPill(p.categoria),
         p.destacado ? el('span', { class: 'pill pill--destacado', text: 'Destacado' }) : null,
+        p.enFaq ? el('span', { class: 'pill pill--outline', text: 'En preguntas frecuentes' }) : null,
         el('span', { class: 'pill ' + (p.resuelta ? 'pill--res' : 'pill--pend'), text: p.resuelta ? 'Resuelta' : 'Pendiente' })
       ),
       el('h1', { text: p.titulo }),
@@ -136,7 +159,8 @@
         el('span', { class: 'avatar avatar--lg', text: Foro.initial(p.autor) }),
         el('span', { text: p.autor }),
         cargoBadge(p.autorCargo),
-        el('span', { text: '· ' + Foro.timeAgo(p.fecha) + ' · ' + Foro.plural(p.vistas, 'vista', 'vistas') })
+        el('span', { text: '· ' + Foro.timeAgo(p.fecha) }),
+        Foro.likeButton(p)
       ),
       el('p', { class: 'article__text', text: p.contenido })
     ];
@@ -144,11 +168,14 @@
     var img = Foro.imageUrl(p.imagen);
     if (img) body.push(el('img', { class: 'article__img', src: img, alt: 'Imagen de la publicación', loading: 'lazy' }));
 
+    var isStaff = Foro.session.isAdmin;
     var hint = p.resuelta
-      ? (isAuthor ? 'Marcaste este post como resuelto.' : 'El autor marcó este post como resuelto.')
-      : (isAuthor ? 'Solo tú, como autor, decides si tu duda ya quedó resuelta.' : 'Solo quien publicó la duda decide si quedó resuelta.');
+      ? (isAuthor ? 'Marcaste este post como resuelto.' : 'Este post ya está marcado como resuelto.')
+      : (isAuthor ? 'Tú, como autor, decides si tu duda ya quedó resuelta.'
+        : (isStaff ? 'Como administrador puedes marcar esta consulta como resuelta cuando ya esté atendida.'
+          : 'Solo quien publicó la duda o un administrador la marca como resuelta.'));
     var panel = [el('p', { text: hint })];
-    if (isAuthor && !p.resuelta) {
+    if ((isAuthor || isStaff) && !p.resuelta) {
       var btn = el('button', { class: 'btn btn--primary', type: 'button', text: 'Marcar como resuelto' });
       btn.addEventListener('click', function () {
         btn.disabled = true;

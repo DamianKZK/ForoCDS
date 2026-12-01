@@ -12,7 +12,8 @@ const MAX_CONTENIDO = 150;
 async function getPosts(req, res) {
   try {
     const { categoria_id } = req.query;
-    const params = [];
+    // El primer parámetro es el usuario actual (0 = visitante) para saber si ya dio like.
+    const params = [req.usuario ? req.usuario.id : 0];
     let filtro = 'WHERE p.eliminado = 0';
     if (categoria_id) {
       filtro += ' AND (p.categoria_id = ? OR p.destacado = 1)';
@@ -24,7 +25,9 @@ async function getPosts(req, res) {
              u.id AS usuario_id, u.nombre AS autor,
              u.rol AS autor_rol, u.cargo AS autor_cargo,
              c.id AS categoria_id, c.nombre AS categoria,
-             (SELECT COUNT(*) FROM comentarios cm WHERE cm.post_id = p.id) AS total_comentarios
+             (SELECT COUNT(*) FROM comentarios cm WHERE cm.post_id = p.id) AS total_comentarios,
+             (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS total_likes,
+             EXISTS(SELECT 1 FROM likes l2 WHERE l2.post_id = p.id AND l2.usuario_id = ?) AS liked
       FROM posts p
       JOIN usuarios u ON p.usuario_id = u.id
       JOIN categorias c ON p.categoria_id = c.id
@@ -44,15 +47,17 @@ async function getPostById(req, res) {
     const { id } = req.params;
     const [posts] = await pool.query(`
       SELECT p.id, p.titulo, p.contenido, p.imagen_url, p.estado,
-             p.fecha_creacion, p.vistas, p.cerrado, p.destacado,
+             p.fecha_creacion, p.vistas, p.cerrado, p.destacado, p.en_faq,
              u.id AS usuario_id, u.nombre AS autor,
              u.rol AS autor_rol, u.cargo AS autor_cargo,
-             c.id AS categoria_id, c.nombre AS categoria
+             c.id AS categoria_id, c.nombre AS categoria,
+             (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS total_likes,
+             EXISTS(SELECT 1 FROM likes l2 WHERE l2.post_id = p.id AND l2.usuario_id = ?) AS liked
       FROM posts p
       JOIN usuarios u ON p.usuario_id = u.id
       JOIN categorias c ON p.categoria_id = c.id
       WHERE p.id = ? AND p.eliminado = 0
-    `, [id]);
+    `, [req.usuario ? req.usuario.id : 0, id]);
 
     if (posts.length === 0) {
       return res.status(404).json({ error: 'Post no encontrado' });
@@ -152,7 +157,7 @@ async function actualizarPost(req, res) {
 }
 
 // PUT /api/posts/:id/resolver
-// Solo el autor del post puede marcarlo como resuelto.
+// Puede marcarlo como resuelto el autor del post o un administrador/comité.
 async function marcarResuelto(req, res) {
   try {
     const { id } = req.params;
@@ -165,8 +170,10 @@ async function marcarResuelto(req, res) {
       return res.status(404).json({ error: 'Post no encontrado' });
     }
 
-    if (Number(posts[0].usuario_id) !== Number(req.usuario.id)) {
-      return res.status(403).json({ error: 'Solo el autor del post puede marcarlo como resuelto' });
+    const esAutor = Number(posts[0].usuario_id) === Number(req.usuario.id);
+    const esStaff = ['admin', 'moderador'].includes(req.usuario.rol);
+    if (!esAutor && !esStaff) {
+      return res.status(403).json({ error: 'Solo el autor o un administrador pueden marcarlo como resuelto' });
     }
 
     await pool.query("UPDATE posts SET estado = 'resuelta' WHERE id = ?", [id]);
@@ -270,6 +277,118 @@ async function quitarDestacado(req, res) {
   }
 }
 
+// POST /api/posts/:id/like   (con sesión)
+// Alterna el like del usuario en el post: si ya lo dio lo quita, si no lo agrega.
+async function toggleLike(req, res) {
+  try {
+    const { id } = req.params;
+    const [posts] = await pool.query('SELECT id FROM posts WHERE id = ? AND eliminado = 0', [id]);
+    if (posts.length === 0) {
+      return res.status(404).json({ error: 'Post no encontrado' });
+    }
+
+    const [existentes] = await pool.query(
+      'SELECT id FROM likes WHERE post_id = ? AND usuario_id = ?',
+      [id, req.usuario.id]
+    );
+    let liked;
+    if (existentes.length) {
+      await pool.query('DELETE FROM likes WHERE id = ?', [existentes[0].id]);
+      liked = false;
+    } else {
+      await pool.query('INSERT INTO likes (usuario_id, post_id) VALUES (?, ?)', [req.usuario.id, id]);
+      liked = true;
+    }
+    const [[{ total }]] = await pool.query('SELECT COUNT(*) AS total FROM likes WHERE post_id = ?', [id]);
+    res.json({ liked, total_likes: total });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al dar like' });
+  }
+}
+
+// GET /api/posts/faq   (público)
+// Consultas que un administrador agregó a preguntas frecuentes, con su respuesta oficial
+// (la del coordinador tiene prioridad sobre la del comité; si hay varias, la más reciente).
+async function getFaq(req, res) {
+  try {
+    const [rows] = await pool.query(`
+      SELECT p.id, p.titulo, p.contenido, c.nombre AS categoria,
+             r.contenido AS respuesta, ru.nombre AS respuesta_autor, ru.cargo AS respuesta_cargo
+      FROM posts p
+      JOIN categorias c ON p.categoria_id = c.id
+      LEFT JOIN comentarios r ON r.id = (
+        SELECT cm.id FROM comentarios cm
+        JOIN usuarios u ON u.id = cm.usuario_id
+        WHERE cm.post_id = p.id AND u.rol IN ('admin', 'moderador')
+        ORDER BY (u.cargo = 'coordinador') DESC, cm.fecha_creacion DESC
+        LIMIT 1
+      )
+      LEFT JOIN usuarios ru ON ru.id = r.usuario_id
+      WHERE p.en_faq = 1 AND p.eliminado = 0
+      ORDER BY p.fecha_faq DESC
+    `);
+    res.json(rows);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al obtener las preguntas frecuentes' });
+  }
+}
+
+// PUT /api/posts/:id/faq   (solo admin)
+// Solo se puede agregar una consulta que ya tenga respuesta oficial. Al agregarla queda resuelta.
+async function agregarFaq(req, res) {
+  try {
+    const { id } = req.params;
+    const [posts] = await pool.query(
+      'SELECT id FROM posts WHERE id = ? AND eliminado = 0',
+      [id]
+    );
+    if (posts.length === 0) {
+      return res.status(404).json({ error: 'Post no encontrado' });
+    }
+
+    const [[{ oficiales }]] = await pool.query(
+      `SELECT COUNT(*) AS oficiales FROM comentarios cm
+       JOIN usuarios u ON u.id = cm.usuario_id
+       WHERE cm.post_id = ? AND u.rol IN ('admin', 'moderador')`,
+      [id]
+    );
+    if (oficiales === 0) {
+      return res.status(400).json({
+        error: 'Primero responde la consulta como coordinador o comité para poder agregarla a preguntas frecuentes.',
+      });
+    }
+
+    await pool.query(
+      "UPDATE posts SET en_faq = 1, fecha_faq = NOW(), estado = 'resuelta' WHERE id = ?",
+      [id]
+    );
+    res.json({ mensaje: 'Consulta agregada a preguntas frecuentes' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al agregar a preguntas frecuentes' });
+  }
+}
+
+// PUT /api/posts/:id/quitar-faq   (solo admin)
+async function quitarFaq(req, res) {
+  try {
+    const { id } = req.params;
+    const [result] = await pool.query(
+      'UPDATE posts SET en_faq = 0, fecha_faq = NULL WHERE id = ? AND eliminado = 0',
+      [id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Post no encontrado' });
+    }
+    res.json({ mensaje: 'Consulta quitada de preguntas frecuentes' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al quitar de preguntas frecuentes' });
+  }
+}
+
 // Si algo falla después de que multer ya guardó el archivo, lo borramos
 // para no dejar imágenes huérfanas en el disco.
 function borrarArchivoSiExiste(file) {
@@ -287,4 +406,8 @@ module.exports = {
   eliminarPost,
   destacarPost,
   quitarDestacado,
+  toggleLike,
+  getFaq,
+  agregarFaq,
+  quitarFaq,
 };

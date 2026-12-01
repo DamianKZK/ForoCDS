@@ -155,7 +155,10 @@
       autor: String(pick(r.autor_nombre, r.usuario_nombre, r.nombre_usuario, r.autor, r.nombre) || 'Usuario'),
       autorRol: String(r.autor_rol || 'usuario').toLowerCase(),
       autorCargo: r.autor_cargo || null,
-      destacado: Number(r.destacado) === 1
+      likes: toNumber(r.total_likes) || 0,
+      liked: Number(r.liked) === 1,
+      destacado: Number(r.destacado) === 1,
+      enFaq: Number(r.en_faq) === 1
     };
   }
 
@@ -218,6 +221,8 @@
     chat: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
     eye: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     check: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    heart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+    heartFill: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
     checkLg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
   };
   function icon(name) {
@@ -248,6 +253,47 @@
     return node;
   }
 
+  /* ---------- Likes ---------- */
+  // Botón de like de un post. Alterna con POST /api/posts/:id/like y se repinta solo.
+  function likeButton(p) {
+    var btn = el('button', { class: 'stat stat--like', type: 'button' });
+    function paint() {
+      btn.setAttribute('aria-pressed', String(!!p.liked));
+      btn.setAttribute('aria-label', (p.liked ? 'Quitar like' : 'Dar like') + '. Likes: ' + p.likes);
+      btn.title = p.liked ? 'Quitar like' : 'Dar like';
+      btn.replaceChildren(icon(p.liked ? 'heartFill' : 'heart'), String(p.likes));
+    }
+    btn.addEventListener('click', function (e) {
+      // El botón vive dentro de tarjetas que son enlaces: no debe abrir el post.
+      e.preventDefault();
+      e.stopPropagation();
+      btn.disabled = true;
+      request('/api/posts/' + encodeURIComponent(p.id) + '/like', { method: 'POST' })
+        .then(function (d) { p.liked = !!d.liked; p.likes = Number(d.total_likes) || 0; paint(); })
+        .catch(function (err) { window.alert(err.message || 'No pudimos registrar tu like.'); })
+        .then(function () { btn.disabled = false; });
+    });
+    paint();
+    return btn;
+  }
+
+  /* ---------- Color por categoría (puntos del menú y etiquetas) ---------- */
+  var CAT_COLORS = {
+    'tramites': 1, 'dudas': 2, 'ayuda-dudas': 2, 'anuncios': 3, 'informacion-academica': 4,
+    'aulas': 5, 'documentos': 6, 'becas': 7, 'general': 8, 'otro': 8
+  };
+  // Devuelve "cat-N": N fijo para las categorías conocidas y estable (por nombre) para las nuevas.
+  function catClass(name) {
+    var s = slug(name);
+    var n = CAT_COLORS[s];
+    if (!n) {
+      var h = 0;
+      for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+      n = (h % 7) + 1;
+    }
+    return 'cat-' + n;
+  }
+
   /* ---------- Barra superior (menú de usuario y notificaciones) ---------- */
   function initTopbar() {
     var nameEl = document.getElementById('user-name');
@@ -265,9 +311,14 @@
     if (initEl) initEl.textContent = initial(session.nombre);
 
     if (btn && panel) {
-      // Enlace al panel de administración (solo se muestra a los admins).
-      if (session.isAdmin && logout) {
-        panel.insertBefore(el('a', { class: 'usermenu__item', href: 'admin.html', role: 'menuitem', text: 'Administración' }), logout);
+      // Enlaces del menú: historial personal (todos) y panel de administración (solo admins).
+      if (logout) {
+        if (!document.querySelector('#user-panel a[href="historial.html"]')) {
+          panel.insertBefore(el('a', { class: 'usermenu__item', href: 'historial.html', role: 'menuitem', text: 'Mis consultas' }), logout);
+        }
+        if (session.isAdmin) {
+          panel.insertBefore(el('a', { class: 'usermenu__item', href: 'admin.html', role: 'menuitem', text: 'Administración' }), logout);
+        }
       }
 
       function closeUserMenu() {
@@ -366,6 +417,8 @@
     plural: plural,
     imageUrl: imageUrl,
     icon: icon,
+    likeButton: likeButton,
+    catClass: catClass,
     el: el,
     initTopbar: initTopbar
   };

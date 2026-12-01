@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&amp;family=DM+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
 <link rel="icon" type="image/svg+xml" href="img/favicon.svg">
-<link rel="stylesheet" href="foro-styles.css?v=13">
-<script src="js/theme.js?v=13"></script>
+<link rel="stylesheet" href="foro-styles.css?v=20">
+<script src="js/theme.js?v=20"></script>
 </head>
 <body>
 
@@ -49,21 +49,53 @@
   <section class="answers">
     <div class="answers__head">
       <h2>Administración</h2>
-      <span>Asigna o quita el rol de admin a los miembros del comité</span>
+      <span>Da seguimiento a las consultas y gestiona al comité</span>
     </div>
 
-    <div class="search" style="max-width:none;margin:0;flex:none">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <label class="sr-only" for="user-search">Buscar usuarios</label>
-      <input id="user-search" type="search" placeholder="Buscar por nombre o correo" autocomplete="off">
+    <div class="tabs-bar admin-tabs" role="tablist" aria-label="Secciones de administración">
+      <button type="button" role="tab" data-panel="consultas" aria-selected="true">Consultas</button>
+      <button type="button" role="tab" data-panel="usuarios" aria-selected="false">Usuarios</button>
     </div>
 
-    <div class="form-msg" id="admin-msg" role="status"></div>
-    <div id="users" style="display:flex;flex-direction:column;gap:12px" aria-live="polite"></div>
+    <!-- RF6: consultas pendientes, filtro por categoría y seguimiento -->
+    <div id="panel-consultas" style="display:flex;flex-direction:column;gap:14px">
+      <div class="stats-row" id="c-stats"></div>
+      <div class="filters-row">
+        <label class="sr-only" for="c-estado">Estado</label>
+        <select class="input" id="c-estado">
+          <option value="pendientes">Pendientes</option>
+          <option value="sin_respuesta">Sin respuesta</option>
+          <option value="resueltas">Resueltas</option>
+          <option value="todas">Todas</option>
+        </select>
+        <label class="sr-only" for="c-cat">Categoría</label>
+        <select class="input" id="c-cat"><option value="todas">Todas las categorías</option></select>
+        <div class="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <label class="sr-only" for="c-search">Buscar consultas</label>
+          <input id="c-search" type="search" placeholder="Buscar en las consultas" autocomplete="off">
+        </div>
+      </div>
+      <div class="form-msg" id="c-msg" role="status"></div>
+      <div id="c-list" style="display:flex;flex-direction:column;gap:14px" aria-live="polite"></div>
+    </div>
+
+    <!-- Gestión de usuarios (asignar o quitar el rol de admin) -->
+    <div id="panel-usuarios" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="search" style="max-width:none;margin:0;flex:none">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <label class="sr-only" for="user-search">Buscar usuarios</label>
+        <input id="user-search" type="search" placeholder="Buscar por nombre o correo" autocomplete="off">
+      </div>
+
+      <div class="form-msg" id="admin-msg" role="status"></div>
+      <div id="users" style="display:flex;flex-direction:column;gap:12px" aria-live="polite"></div>
+    </div>
   </section>
 </main>
 
-<script src="js/api.js?v=13"></script>
-<script src="js/admin.js?v=13"></script>
+<script src="js/api.js?v=20"></script>
+<script src="js/admin.js?v=20"></script>
+<script src="js/admin-consultas.js?v=20"></script>
 </body>
 </html>

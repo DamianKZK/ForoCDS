@@ -42,6 +42,10 @@
   --offfg: #5f574f;
   --scrim: rgba(31, 26, 23, 0.5);
   --coord-ink: #a8430f;
+  --like: #d92d4f;
+  /* colores de categoría (puntos del menú y etiquetas) */
+  --cat1: #0f766e; --cat2: #f08a5d; --cat3: #3b82f6; --cat4: #8b5cf6;
+  --cat5: #d97706; --cat6: #16a34a; --cat7: #db2777; --cat8: #64748b;
 
   --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
   --font-body: 'DM Sans', system-ui, sans-serif;
@@ -85,6 +89,9 @@
   --offfg: #b4a9c6;
   --scrim: rgba(5, 3, 12, 0.7);
   --coord-ink: #ff9fb2;
+  --like: #ff7a93;
+  --cat1: #5eead4; --cat2: #ffa57a; --cat3: #7db2ff; --cat4: #b79cff;
+  --cat5: #fbbf24; --cat6: #6ee7a1; --cat7: #f472b6; --cat8: #94a3b8;
 }
 
 /* ---------- Base ---------- */
@@ -198,13 +205,14 @@ textarea.input { height: auto; padding: 14px 16px; line-height: 1.5; resize: ver
 /* ==========================================================================
    LOGIN / REGISTRO (index.html)
    ========================================================================== */
-.auth-page { position: relative; overflow: hidden; min-height: 100vh; }
-.auth-shape { position: absolute; border-radius: 50%; pointer-events: none; }
+.auth-page { position: relative; overflow-x: hidden; min-height: 100vh; }
+/* fixed: los círculos decorativos no deben alargar la página (evita scroll sobrante) */
+.auth-shape { position: fixed; border-radius: 50%; pointer-events: none; }
 .auth-shape--1 { right: -140px; top: -200px; width: 560px; height: 560px; background: var(--shape1); }
 .auth-shape--2 { left: -120px; bottom: -180px; width: 400px; height: 400px; background: var(--shape2); }
 .auth-theme { position: absolute; right: 24px; top: 24px; z-index: 2; }
 .auth {
-  position: relative; min-height: 100vh; padding: 64px 32px;
+  position: relative; min-height: 100vh; padding: 24px 32px;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 72px;
 }
 .auth-intro { flex: 1 1 380px; max-width: 520px; display: flex; flex-direction: column; gap: 24px; }
@@ -220,17 +228,43 @@ textarea.input { height: auto; padding: 14px 16px; line-height: 1.5; resize: ver
   background: var(--surface); border: 1px solid var(--border); border-radius: 20px;
   box-shadow: 0 12px 32px var(--shadowc); display: flex; flex-direction: column; gap: 24px;
 }
-.tabs-pill { display: flex; gap: 6px; padding: 5px; background: var(--surface2); border-radius: 14px; }
+.tabs-pill { display: flex; gap: 0; padding: 0; background: none; border-bottom: 1px solid var(--border); }
 .tabs-pill [role='tab'] {
-  flex: 1; height: 44px; border: 0; border-radius: 10px; background: transparent;
-  color: var(--muted); font-size: 15px; font-weight: 600;
+  flex: 1; height: 46px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 0;
+  background: transparent; color: var(--muted); font-size: 15px; font-weight: 600; transition: color 0.25s, border-color 0.25s;
 }
-.tabs-pill [role='tab'][aria-selected='true'] { background: var(--accent); color: var(--onaccent); }
+.tabs-pill [role='tab'][aria-selected='true'] { color: var(--link); border-bottom-color: var(--accent); }
+
+/* ---------- Pantalla de acceso: selector Usuario / Administrador (RF1) ---------- */
+.auth-col { flex: 1 1 380px; max-width: 460px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.auth-col .auth-card { width: 100%; flex: none; }
+/* En modo Administrador el acento pasa al naranja del coordinador (mismo color que sus respuestas). */
+.auth-col[data-mode='admin'] { --accent: var(--cta); --onaccent: var(--oncta); --link: var(--coord-ink); }
+.mode-switch { display: flex; gap: 6px; padding: 4px; background: var(--surface2); border-radius: 14px; }
+.mode-switch [role='radio'] {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 12px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted); font: 600 15px var(--font-body); cursor: pointer; transition: background-color 0.25s, color 0.25s;
+}
+.mode-switch [role='radio'][aria-checked='true'] { background: var(--accent); color: var(--onaccent); }
+.auth-card::before {
+  content: ''; position: absolute; left: 32px; right: 32px; top: 0; height: 4px; border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+}
+.auth-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.auth-head h2 { font-size: 26px; line-height: 1.15; }
+.auth-head p { margin: 4px 0 0; font-size: 15px; color: var(--muted); }
+.badge-admin {
+  padding: 5px 12px; border-radius: 12px; border: 1px solid var(--accent); background: var(--soft); color: var(--coord-ink);
+  font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
+}
+.auth-notice { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--border); font-size: 14px; color: var(--text2); }
+.auth-col[data-mode='admin'] .auth-notice { background: var(--soft); border-color: var(--accent); color: var(--coord-ink); }
 .auth-viewport { overflow: hidden; margin: -4px; padding: 4px; }
 .auth-track { display: flex; width: 200%; transition: transform 0.35s ease; }
 .auth-track[data-active='registro'] { transform: translateX(-50%); }
 .auth-panel { width: 50%; padding: 0 8px; display: flex; flex-direction: column; gap: 16px; }
-.auth-panel[inert] { visibility: hidden; }
+.auth-panel[inert] { visibility: hidden; height: 0; overflow: hidden; }
+.auth-track { align-items: flex-start; }
 @media (prefers-reduced-motion: reduce) { .auth-track { transition: none; } }
 
 /* ==========================================================================
@@ -295,7 +329,7 @@ textarea.input { height: auto; padding: 14px 16px; line-height: 1.5; resize: ver
 }
 .side-btn[aria-pressed='true'] { background: var(--shape2); color: var(--link); font-weight: 700; }
 .side-btn--cat[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: 0 4px 14px var(--shadowc); }
-.side-btn__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.side-btn__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cat, var(--muted)); }
 .side-btn__dot--todas { background: var(--accent); }
 .side-btn__dot--dudas { background: var(--cta); }
 .side-btn__dot--tramites { background: var(--link); }
@@ -598,3 +632,50 @@ textarea.input { height: auto; padding: 14px 16px; line-height: 1.5; resize: ver
 .faq-respuesta ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
 .faq-respuesta b { color: var(--text); }
 .faq-respuesta code { font-size: 14px; padding: 2px 7px; border-radius: 8px; background: var(--surface2); color: var(--text); overflow-wrap: anywhere; }
+
+/* ---------- RF3: sugerencias de preguntas ya resueltas (modal de nueva publicación) ---------- */
+.suggest { background: var(--c2bg); color: var(--c2fg); border-radius: 16px; padding: 12px 16px; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+.suggest ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.suggest a { color: inherit; font-weight: 600; text-decoration: underline; overflow-wrap: anywhere; }
+.suggest span { opacity: 0.75; }
+
+/* ---------- RF6 / RF7: panel de consultas y historial ---------- */
+.admin-tabs { align-self: flex-start; margin-bottom: 4px; }
+.stats-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.stat-tile { flex: 1 1 140px; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px 18px; display: flex; flex-direction: column; gap: 2px; }
+.stat-tile b { font-family: var(--font-display); font-size: 28px; line-height: 1.1; }
+.stat-tile span { font-size: 14px; color: var(--muted); }
+.stat-tile--alert b { color: var(--danger); }
+.filters-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.filters-row .input { width: auto; min-width: 180px; height: 44px; }
+.filters-row .search { flex: 1 1 220px; max-width: none; margin: 0; }
+.post-card__answer { margin-top: 8px; padding: 10px 14px; border-radius: 14px; background: var(--surface2); font-size: 14px; color: var(--text2); }
+.post-card__answer b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 2px; }
+.pill--sinresp { background: var(--pendbg); color: var(--pendfg); }
+
+/* ---------- RF1: tipo de cuenta en el registro ---------- */
+
+/* ---------- Acceso compacto: la tarjeta debe caber en pantalla ---------- */
+.auth-col .auth-card { padding: 26px 28px 22px; gap: 14px; }
+.auth-col .auth-panel { gap: 11px; }
+.auth-col .auth-card .field { gap: 5px; }
+.auth-col .auth-card .input { height: 46px; }
+.auth-col .auth-card .btn--block { height: 48px; }
+.auth-col .auth-head h2 { font-size: 24px; }
+.auth-col .auth-notice { padding: 9px 12px; font-size: 13px; }
+.field-row { display: grid; grid-template-columns: 1fr; gap: 11px; }
+.field-row.has-cargo { grid-template-columns: 1fr 1fr; align-items: start; }
+.field-row .field[hidden] { display: none; }
+@media (max-width: 520px) { .field-row.has-cargo { grid-template-columns: 1fr; } }
+
+/* ---------- Likes y colores de categoría ---------- */
+.cat-1 { --cat: var(--cat1); } .cat-2 { --cat: var(--cat2); } .cat-3 { --cat: var(--cat3); } .cat-4 { --cat: var(--cat4); }
+.cat-5 { --cat: var(--cat5); } .cat-6 { --cat: var(--cat6); } .cat-7 { --cat: var(--cat7); } .cat-8 { --cat: var(--cat8); }
+.pill--cat { background: color-mix(in srgb, var(--cat) 20%, var(--surface)); color: var(--text); }
+.stat--like { background: none; border: 0; padding: 4px 8px; margin: -4px -8px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 14px; color: var(--muted); transition: background-color 0.2s, color 0.2s; }
+.stat--like:hover { background: var(--surface2); color: var(--text); }
+.stat--like[aria-pressed='true'] { color: var(--like); }
+.stat--like:disabled { opacity: 0.6; cursor: default; }
+.article__meta .stat--like { margin-left: auto; padding: 8px 16px; font-size: 18px; font-weight: 700; gap: 8px; border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface); }
+.article__meta .stat--like svg { width: 24px; height: 24px; }
+.article__meta .stat--like[aria-pressed='true'] { border-color: var(--like); }

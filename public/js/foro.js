@@ -76,7 +76,7 @@
     });
     list.sort(function (a, b) {
       if (a.destacado !== b.destacado) return a.destacado ? -1 : 1;
-      if (state.tab === 'populares') return (b.vistas - a.vistas) || (time(b) - time(a));
+      if (state.tab === 'populares') return (b.likes - a.likes) || (time(b) - time(a));
       return (time(b) - time(a)) || (Number(b.id) - Number(a.id));
     });
     return list;
@@ -116,7 +116,7 @@
         'aria-pressed': String(active),
         onclick: function () { state.cat = name; animateNext = true; render(); }
       },
-        el('span', { class: 'side-btn__dot side-btn__dot--' + (name === 'Todas' ? 'todas' : Foro.slug(name)) }),
+        el('span', { class: 'side-btn__dot ' + (name === 'Todas' ? 'side-btn__dot--todas' : Foro.catClass(name)) }),
         el('span', { class: 'side-btn__label', text: name }),
         el('span', { class: 'side-btn__count', text: String(counts[name] || 0) })
       );
@@ -124,9 +124,7 @@
   }
 
   function categoryPill(name) {
-    var s = Foro.slug(name);
-    var cls = 'pill' + (s === 'dudas' || s === 'tramites' ? ' pill--' + s : '');
-    return el('span', { class: cls, text: name });
+    return el('span', { class: 'pill pill--cat ' + Foro.catClass(name), text: name });
   }
 
   function cargoBadge(cargo) {
@@ -139,7 +137,7 @@
     if (p.comentarios !== null) {
       foot.push(el('span', { class: 'stat', title: 'Respuestas' }, Foro.icon('chat'), String(p.comentarios)));
     }
-    foot.push(el('span', { class: 'stat', title: 'Vistas' }, Foro.icon('eye'), String(p.vistas)));
+    foot.push(Foro.likeButton(p));
 
     return el('a', { class: 'post-card' + (p.destacado ? ' post-card--destacado' : ''), href: 'post.html?id=' + encodeURIComponent(p.id) },
       el('span', { class: 'avatar avatar--md', text: Foro.initial(p.autor) }),
@@ -247,7 +245,55 @@
   var $fImgErr = document.getElementById('f-img-error');
   var $fError = document.getElementById('f-error');
   var $fSubmit = document.getElementById('f-submit');
+  var $fSuggest = document.getElementById('f-suggest');
   var lastFocus = null;
+
+  /* ---------- RF3: ¿ya existe esta duda? (consultas resueltas parecidas al título) ---------- */
+  var STOP = { para: 1, como: 1, donde: 1, cuando: 1, cual: 1, cuales: 1, quien: 1, sobre: 1, esta: 1, este: 1, esto: 1,
+    pero: 1, porque: 1, tiene: 1, tengo: 1, puedo: 1, hacer: 1, hola: 1, algun: 1, alguien: 1, saben: 1, sabe: 1, mismo: 1 };
+
+  function stems(text) {
+    var seen = {};
+    Foro.slug(text).split('-').forEach(function (w) {
+      if (w.length >= 4 && !STOP[w]) seen[w.slice(0, 5)] = true;
+    });
+    return Object.keys(seen);
+  }
+
+  function similarSolved(title) {
+    var q = stems(title);
+    if (!q.length) return [];
+    var need = Math.min(2, q.length);
+    return state.posts
+      .filter(function (p) { return p.resuelta || p.enFaq; })
+      .map(function (p) {
+        var s = stems(p.titulo + ' ' + p.contenido);
+        var shared = q.filter(function (w) { return s.indexOf(w) !== -1; }).length;
+        return { p: p, shared: shared };
+      })
+      .filter(function (x) { return x.shared >= need; })
+      .sort(function (a, b) { return b.shared - a.shared; })
+      .slice(0, 3)
+      .map(function (x) { return x.p; });
+  }
+
+  function renderSuggestions() {
+    if (!$fSuggest) return;
+    var title = $fTitle.value.trim();
+    var found = title.length >= 4 ? similarSolved(title) : [];
+    if (!found.length) { $fSuggest.hidden = true; $fSuggest.replaceChildren(); return; }
+    $fSuggest.hidden = false;
+    $fSuggest.replaceChildren(
+      el('b', { text: '¿Ya existe esta duda? Estas consultas ya están resueltas:' }),
+      el('ul', {}, found.map(function (p) {
+        return el('li', {},
+          el('a', { href: 'post.html?id=' + encodeURIComponent(p.id), target: '_blank', rel: 'noopener', text: p.titulo }),
+          el('span', { text: ' · ' + p.categoria })
+        );
+      })),
+      el('a', { href: 'faq.html', target: '_blank', rel: 'noopener', text: 'Ver todas las preguntas frecuentes' })
+    );
+  }
 
   function fillCategorySelect() {
     $fCat.replaceChildren.apply($fCat, state.cats.map(function (c) {
@@ -280,6 +326,7 @@
     $fError.textContent = '';
     $modal.hidden = false;
     document.body.style.overflow = 'hidden';
+    renderSuggestions();
     validateForm();
     $fTitle.focus();
   }
@@ -294,7 +341,7 @@
   $modal.addEventListener('mousedown', function (e) { if (e.target === $modal) closeModal(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$modal.hidden) closeModal(); });
   [$fCat, $fTitle, $fBody, $fImg].forEach(function (f) {
-    f.addEventListener('input', function () { $fError.textContent = ''; validateForm(); });
+    f.addEventListener('input', function () { $fError.textContent = ''; validateForm(); if (f === $fTitle) renderSuggestions(); });
     f.addEventListener('change', validateForm);
   });
 
@@ -316,6 +363,7 @@
     Foro.request('/api/posts', { method: 'POST', body: fd })
       .then(function () {
         $form.reset();
+        renderSuggestions();
         closeModal();
         state.scope = 'todos';
         state.cat = 'Todas';

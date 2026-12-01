@@ -10,6 +10,7 @@
 
     function select(name, focus) {
       track.setAttribute('data-active', name);
+      document.dispatchEvent(new CustomEvent('authtab', { detail: name }));
       tabs.forEach(function (tab) {
         var on = tab.getAttribute('data-tab') === name;
         tab.setAttribute('aria-selected', String(on));

@@ -24,6 +24,10 @@
       .then(function (data) {
         users = Array.isArray(data) ? data : [];
         render();
+        // Aviso en la pestaña cuando hay solicitudes pendientes.
+        var pend = users.filter(function (u) { return u.cargo_solicitado && u.rol !== 'admin'; }).length;
+        var tab = document.querySelector('[data-panel="usuarios"]');
+        if (tab) tab.textContent = pend ? 'Usuarios (' + pend + ')' : 'Usuarios';
       })
       .catch(function (err) {
         if (err.status === 401) { Foro.session.clear(); window.location.replace('index.html'); return; }
@@ -37,6 +41,8 @@
     return users.filter(function (u) {
       return !term || (u.nombre + ' ' + u.email).toLowerCase().indexOf(term) !== -1;
     }).sort(function (a, b) {
+      // Primero las solicitudes pendientes, luego los admins, luego el resto.
+      if (!!a.cargo_solicitado !== !!b.cargo_solicitado) return a.cargo_solicitado ? -1 : 1;
       if ((a.rol === 'admin') !== (b.rol === 'admin')) return a.rol === 'admin' ? -1 : 1;
       return String(a.nombre).localeCompare(String(b.nombre), 'es');
     });
@@ -64,6 +70,7 @@
 
     var badge;
     if (isAdmin) badge = el('span', { class: 'pill pill--staff' + (u.cargo ? ' pill--' + u.cargo : ''), text: Foro.CONFIG.CARGO_LABEL[u.cargo] || 'Admin' });
+    else if (u.cargo_solicitado) badge = el('span', { class: 'pill pill--sinresp', text: 'Solicita: ' + (Foro.CONFIG.CARGO_LABEL[u.cargo_solicitado] || u.cargo_solicitado) });
     else badge = el('span', { class: 'pill pill--outline', text: u.rol === 'moderador' ? 'Moderador' : 'Usuario' });
 
     var actions = el('div', { class: 'user-row__actions' });
@@ -76,6 +83,22 @@
         setRole(u, { rol: 'usuario' }, quitar, u.nombre + ' ya no es administrador.');
       });
       actions.append(quitar);
+    } else if (u.cargo_solicitado) {
+      // Solicitud de acceso hecha en el registro: aprobar o rechazar.
+      var pedido = Foro.CONFIG.CARGO_LABEL[u.cargo_solicitado] || u.cargo_solicitado;
+      var aprobar = el('button', { class: 'btn btn--primary btn--sm', type: 'button', text: 'Aprobar como ' + pedido });
+      var rechazar = el('button', { class: 'btn btn--ghost btn--sm', type: 'button', text: 'Rechazar' });
+      aprobar.addEventListener('click', function () {
+        setRole(u, { rol: 'admin', cargo: u.cargo_solicitado }, aprobar, u.nombre + ' ahora es ' + pedido + '.');
+      });
+      rechazar.addEventListener('click', function () {
+        if (!window.confirm('¿Rechazar la solicitud de ' + u.nombre + '?')) return;
+        rechazar.disabled = true;
+        Foro.request('/api/usuarios/' + encodeURIComponent(u.id) + '/rechazar-solicitud', { method: 'PUT' })
+          .then(function () { u.cargo_solicitado = null; showMsg('Solicitud de ' + u.nombre + ' rechazada.', true); render(); })
+          .catch(function (err) { rechazar.disabled = false; showMsg(err.message || 'No pudimos rechazar la solicitud.', false); });
+      });
+      actions.append(aprobar, rechazar);
     } else {
       var cargo = el('select', { class: 'input', 'aria-label': 'Cargo de ' + u.nombre },
         el('option', { value: 'comite', text: 'Comité' }),

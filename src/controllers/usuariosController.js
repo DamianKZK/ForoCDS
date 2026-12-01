@@ -8,7 +8,7 @@ const SALT_ROUNDS = 10;
 async function getUsuarios(req, res) {
   try {
     const [rows] = await pool.query(
-      'SELECT id, nombre, email, rol, cargo, fecha_registro, activo FROM usuarios ORDER BY nombre'
+      'SELECT id, nombre, email, rol, cargo, cargo_solicitado, fecha_registro, activo FROM usuarios ORDER BY nombre'
     );
     res.json(rows);
   } catch (error) {
@@ -44,16 +44,19 @@ async function getUsuarioById(req, res) {
 // El rol NO se toma del body: la columna tiene valor por defecto 'usuario'.
 async function crearUsuario(req, res) {
   try {
-    const { nombre, email, password_hash } = req.body;
+    const { nombre, email, password_hash, cargo_solicitado } = req.body;
     if (!nombre || !email || !password_hash) {
       return res.status(400).json({ error: 'nombre, email y password_hash son requeridos' });
     }
 
     const hash = await bcrypt.hash(password_hash, SALT_ROUNDS);
 
+    // El cargo solo queda como SOLICITUD: la cuenta es de alumno hasta que un admin la apruebe.
+    const solicitado = ['comite', 'coordinador'].includes(cargo_solicitado) ? cargo_solicitado : null;
+
     const [result] = await pool.query(
-      'INSERT INTO usuarios (nombre, email, password_hash) VALUES (?, ?, ?)',
-      [nombre, email, hash]
+      'INSERT INTO usuarios (nombre, email, password_hash, cargo_solicitado) VALUES (?, ?, ?, ?)',
+      [nombre, email, hash, solicitado]
     );
     res.status(201).json({ id: result.insertId, nombre, email });
   } catch (error) {
@@ -114,7 +117,7 @@ async function asignarRol(req, res) {
 
     const nuevoCargo = rol === 'admin' ? cargo : null;
     const [result] = await pool.query(
-      'UPDATE usuarios SET rol = ?, cargo = ? WHERE id = ?',
+      'UPDATE usuarios SET rol = ?, cargo = ?, cargo_solicitado = NULL WHERE id = ?',
       [rol, nuevoCargo, id]
     );
     if (result.affectedRows === 0) {
@@ -124,6 +127,24 @@ async function asignarRol(req, res) {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Error al asignar el rol' });
+  }
+}
+
+// PUT /api/usuarios/:id/rechazar-solicitud   (solo admin)
+async function rechazarSolicitud(req, res) {
+  try {
+    const { id } = req.params;
+    const [result] = await pool.query(
+      'UPDATE usuarios SET cargo_solicitado = NULL WHERE id = ?',
+      [id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Usuario no encontrado' });
+    }
+    res.json({ mensaje: 'Solicitud rechazada' });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al rechazar la solicitud' });
   }
 }
 
@@ -154,5 +175,6 @@ module.exports = {
   crearUsuario,
   actualizarUsuario,
   asignarRol,
+  rechazarSolicitud,
   eliminarUsuario,
 };
